@@ -1,5 +1,5 @@
 const pool = require('../db');
-const { getProjectVisibility, projectVisibilityClause } = require('../utils/projectVisibility');
+const { getProjectVisibility, projectVisibilityClause } = require('../utils/projectVisibility.js');
 const { listAlerts } = require('../services/alertsService');
 
 const { exec } = require('child_process');
