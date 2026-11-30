@@ -26,14 +26,15 @@ app.use(cors({
         "http://localhost:5173",
         "https://projet-pfe-six.vercel.app"
     ],
-    credentials: true
+    credentials: true,
+    methods: ["GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"],
+    allowedHeaders: ["Content-Type", "Authorization"]
 }));
 
 // ======================
 // GLOBAL MIDDLEWARES
 // ======================
 
-app.use(cors());
 app.use(express.json());
 app.use('/uploads', express.static(path.join(__dirname, 'uploads')));
 
