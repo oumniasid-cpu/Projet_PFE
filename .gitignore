@@ -2,6 +2,10 @@
 backend/node_modules/
 frontend/node_modules/
 
+# Environment variables (IMPORTANT)
+backend/.env
+backend/.env.*
+!.env.example
 # Playwright
 node_modules/
 /test-results/
