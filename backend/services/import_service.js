@@ -129,6 +129,8 @@ const parseDurationDays = (value) => {
 const parse_msproject_xml = (file) => {
   const xml = fs.readFileSync(file.path, 'utf8');
   const blocks = [...xml.matchAll(/<(?:\w+:)?Task\b[^>]*>([\s\S]*?)<\/(?:\w+:)?Task>/gi)].map((m) => m[1]);
+  const projectCostValue = blocks.length ? getXmlValue(blocks[0], 'Cost') : '';
+  const projectCost = projectCostValue === '' ? null : toNumber(projectCostValue) / 100;
 
   const tasks = blocks
     .map((block) => {
@@ -152,7 +154,7 @@ const parse_msproject_xml = (file) => {
   if (!tasks.length) {
     throw new Error('Aucune tâche valide trouvée dans le fichier XML MS Project.');
   }
-  return tasks;
+  return { tasks, projectCost };
 };
 
 const getParentWbs = (wbs) => {
@@ -167,12 +169,12 @@ const weightedProgress = (tasks) => {
   return Math.round(tasks.reduce((sum, task) => sum + task.progress_percent * (task.duration_days || 1), 0) / totalDuration);
 };
 
-const save_project_from_import = async (projectName, tasksList, ownerId, fileName, fileType, importSource) => {
+const save_project_from_import = async (projectName, tasksList, ownerId, fileName, fileType, importSource, projectCost = null) => {
   const client = await pool.connect();
   const taskIdsByWbs = new Map();
   const startDates = tasksList.map((task) => task.planned_start).filter(Boolean).sort();
   const endDates = tasksList.map((task) => task.planned_end).filter(Boolean).sort();
-  const plannedBudget = tasksList.reduce((sum, task) => sum + Number(task.planned_cost || 0), 0);
+  const plannedBudget = projectCost ?? tasksList.reduce((sum, task) => sum + Number(task.planned_cost || 0), 0);
 
   try {
     await client.query('BEGIN');

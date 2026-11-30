@@ -18,13 +18,6 @@ import { useEffect, useRef, useState, useCallback } from "react";
  *     dependencies, is_delayed, status }
  */
 
-const VIEW_MODES = [
-  { label: "Jour",    value: "Day"   },
-  { label: "Semaine", value: "Week"  },
-  { label: "Mois",    value: "Month" },
-  { label: "Année",   value: "Year"  },
-];
-
 const STATUS_COLORS = {
   done:        "#3B6D11",
   in_progress: "#185FA5",
@@ -103,8 +96,6 @@ export default function GanttChart({
   authToken,
 }) {
   const svgRef      = useRef(null);
-  const ganttRef    = useRef(null);
-  const [viewMode, setViewMode]   = useState("Week");
   const [libReady, setLibReady]   = useState(false);
   const [error, setError]         = useState(null);
   const [patchError, setPatchError] = useState(null);
@@ -141,31 +132,36 @@ export default function GanttChart({
     document.head.appendChild(style);
   }, []);
 
-  // Build / rebuild Gantt when tasks or viewMode change
+  // Build / rebuild Gantt when tasks change
   const buildGantt = useCallback(() => {
     if (!libReady || !svgRef.current || !window.Gantt) return;
     if (!tasks.length) return;
 
     const frappeTasks = tasks.map(toFrappeTask);
 
-    // Vide le SVG avant de reconstruire pour éviter les barres dupliquées
-    // ou les listeners fantômes lors des re-render successifs.
+    while (svgRef.current.parentElement?.classList.contains("gantt-container")) {
+      const previousContainer = svgRef.current.parentElement;
+      const previousParent = previousContainer.parentElement;
+      if (!previousParent) break;
+      previousParent.insertBefore(svgRef.current, previousContainer);
+      previousContainer.remove();
+    }
+
     svgRef.current.innerHTML = "";
 
     try {
-      ganttRef.current = new window.Gantt(svgRef.current, frappeTasks, {
-        view_mode:   viewMode,
+      new window.Gantt(svgRef.current, frappeTasks, {
+        view_mode:   "Week",
         date_format: "YYYY-MM-DD",
         language:    "fr",
 
-        // Taille compacte : sans ces options, la lib utilise ses valeurs
-        // par défaut (souvent trop grandes, surtout avec plusieurs tâches).
+        // Keep the chart compact while allowing it to grow with its task rows.
         bar_height:        16,
         bar_corner_radius: 3,
         padding:           10,
         header_height:     42,
-        column_width:      viewMode === "Day" ? 28 : viewMode === "Week" ? 46 : viewMode === "Month" ? 90 : 130,
-        container_height:  480,
+        column_width:      46,
+        container_height:  "auto",
 
         on_click: (task) => {
           if (onTaskClick) onTaskClick(Number(task.id));
@@ -206,7 +202,7 @@ export default function GanttChart({
     } catch (e) {
       setError(`Erreur d'initialisation du diagramme : ${e.message}`);
     }
-  }, [libReady, tasks, viewMode, projectId, authToken, onTaskClick, onUpdate]);
+  }, [libReady, tasks, projectId, authToken, onTaskClick, onUpdate]);
 
   useEffect(() => {
     buildGantt();
@@ -218,18 +214,6 @@ export default function GanttChart({
       if (svgRef.current) svgRef.current.innerHTML = "";
     };
   }, []);
-
-  // Change view mode on existing instance if possible
-  const handleViewMode = (mode) => {
-    setViewMode(mode);
-    if (ganttRef.current && ganttRef.current.change_view_mode) {
-      try {
-        ganttRef.current.change_view_mode(mode);
-      } catch {
-        // rebuilds via useEffect
-      }
-    }
-  };
 
   // ── render ────────────────────────────────────────────────────────────────
 
@@ -280,51 +264,8 @@ export default function GanttChart({
   return (
     <div style={{ fontFamily: "var(--font-sans)" }}>
 
-      {/* toolbar */}
-      <div style={{
-        display: "flex",
-        alignItems: "center",
-        justifyContent: "space-between",
-        marginBottom: 16,
-        flexWrap: "wrap",
-        gap: 12,
-      }}>
-
-        {/* view mode toggle */}
-        <div style={{
-          display: "flex",
-          gap: 0,
-          border: "0.5px solid var(--color-border-secondary)",
-          borderRadius: "var(--border-radius-md)",
-          overflow: "hidden",
-        }}>
-          {VIEW_MODES.map((m) => (
-            <button
-              key={m.value}
-              onClick={() => handleViewMode(m.value)}
-              style={{
-                padding: "5px 14px",
-                fontSize: 13,
-                border: "none",
-                borderRight: "0.5px solid var(--color-border-tertiary)",
-                cursor: "pointer",
-                background: viewMode === m.value
-                  ? "var(--color-background-info)"
-                  : "var(--color-background-primary)",
-                color: viewMode === m.value
-                  ? "var(--color-text-info)"
-                  : "var(--color-text-secondary)",
-                fontWeight: viewMode === m.value ? 500 : 400,
-                transition: "background 0.15s",
-              }}
-            >
-              {m.label}
-            </button>
-          ))}
-        </div>
-
-        {/* patch status */}
-        <div style={{ fontSize: 12, color: "var(--color-text-secondary)", display: "flex", alignItems: "center", gap: 6 }}>
+      {(patchLoading || patchError) && (
+        <div style={{ fontSize: 12, color: "var(--color-text-secondary)", display: "flex", alignItems: "center", gap: 6, marginBottom: 12 }}>
           {patchLoading && (
             <>
               <i className="ti ti-loader" style={{ fontSize: 14 }} aria-hidden="true" />
@@ -338,17 +279,15 @@ export default function GanttChart({
             </span>
           )}
         </div>
-      </div>
+      )}
 
       {/* hint */}
       <p style={{ fontSize: 12, color: "var(--color-text-tertiary)", marginBottom: 12, marginTop: 0 }}>
         Glissez une barre pour modifier les dates · Glissez le coin droit de la progression pour mettre à jour l'avancement · Cliquez sur une barre pour modifier la tâche.
       </p>
 
-      {/* chart — ce <div> devient le conteneur de scroll UNIQUE de frappe-gantt
-          (la lib détecte le <svg> enfant, remonte à ce parent et lui applique
-          elle-même overflow:auto + container_height). On ne doit PAS ajouter
-          nos propres overflow/maxHeight ici sous peine de double scrollbar. */}
+      {/* Frappe Gantt owns horizontal scrolling; auto height keeps task rows
+          visible without adding a nested vertical scrollbar. */}
       <div style={{
         width: "100%",
         border: "0.5px solid var(--color-border-tertiary)",

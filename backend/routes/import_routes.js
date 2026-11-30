@@ -40,12 +40,15 @@ router.post('/upload', authenticateToken, upload.single('file'), async (req, res
 
     const ext = req.file.originalname.toLowerCase().split('.').pop();
     let tasks;
+    let projectCost = null;
     if (ext === 'xlsx') {
       fileType = 'excel';
       tasks = parse_excel(req.file);
     } else if (ext === 'xml') {
       fileType = 'xml';
-      tasks = parse_msproject_xml(req.file);
+      const parsed = parse_msproject_xml(req.file);
+      tasks = parsed.tasks;
+      projectCost = parsed.projectCost;
     } else {
       throw new Error('Type de fichier invalide. Formats acceptes : .xlsx, .xml.');
     }
@@ -56,7 +59,8 @@ router.post('/upload', authenticateToken, upload.single('file'), async (req, res
       ownerId,
       req.file.originalname,
       fileType,
-      fileType === 'excel' ? 'excel' : 'msproject'
+      fileType === 'excel' ? 'excel' : 'msproject',
+      projectCost
     );
 
     res.json({ success: true, project_id: projectId, tasks_count: tasks.length });

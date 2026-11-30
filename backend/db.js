@@ -1,17 +1,16 @@
-const { Pool } = require('pg');
-require('dotenv').config();
+
+const { Pool } = require("pg");
+require("dotenv").config();
 
 const pool = new Pool({
-  user: 'postgres',
-  host: 'localhost',
-  database: 'buildtrack',
-  password: '1234',
-  port: 5432,
+  connectionString: process.env.DATABASE_URL,
+  ssl: {
+    rejectUnauthorized: false
+  }
 });
 
-
-pool.on('connect', () => {
-  console.log('Connected to the database');
+pool.on("error", (err) => {
+  console.error("Unexpected database error:", err);
 });
 
 module.exports = pool;
