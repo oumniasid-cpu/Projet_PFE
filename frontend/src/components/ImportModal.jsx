@@ -60,7 +60,7 @@ export default function ImportModal({ open, onOpenChange, onImported, fileType }
     form.append('file', file);
 
     try {
-      const response = await fetch('http://localhost:5000/api/import/upload', {
+      const response = await fetch(`${import.meta.env.VITE_API_URL}/api/import/upload`, {
         method: 'POST',
         headers: { Authorization: `Bearer ${localStorage.getItem('token')}` },
         body: form,

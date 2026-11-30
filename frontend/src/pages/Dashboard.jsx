@@ -25,7 +25,7 @@ import SideBar from '../components/SideBar';
 import ProjectDetails from '../components/ProjectDetails';
 
 // ─── Constants ────────────────────────────────────────────────────────────────
-const API_BASE = 'http://localhost:5000/api/dashboard';
+const API_BASE = `${import.meta.env.VITE_API_URL}/api/dashboard`;
 
 // ─── Helpers ──────────────────────────────────────────────────────────────────
 const formatMoney = (val) => {

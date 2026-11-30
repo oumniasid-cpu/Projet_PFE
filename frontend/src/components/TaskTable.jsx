@@ -41,7 +41,7 @@ export default function TaskTable({ tasks = [], onAdd, onEdit, onDelete }) {
       const changed = localTasks.filter((t) => dirtyIds.has(t.id));
       await Promise.all(
         changed.map((t) =>
-          fetch(`http://localhost:5000/api/tasks/${t.id}`, {
+          fetch(`${import.meta.env.VITE_API_URL}/api/tasks/${t.id}`, {
             method: 'PATCH',
             headers: {
               Authorization: `Bearer ${localStorage.getItem('token')}`,
@@ -120,7 +120,7 @@ export default function TaskTable({ tasks = [], onAdd, onEdit, onDelete }) {
                   {(task.pictures || (task.picture ? [task.picture] : [])).length > 0 && (
                     <div className="grid shrink-0 grid-cols-5 gap-1">
                       {(task.pictures || [task.picture]).map((imageUrl) => (
-                        <img key={imageUrl} src={`http://localhost:5000${imageUrl}`} alt="" className="h-7 w-7 rounded-md border border-slate-200 object-cover" />
+                        <img key={imageUrl} src={`${import.meta.env.VITE_API_URL}${imageUrl}`} alt="" className="h-7 w-7 rounded-md border border-slate-200 object-cover" />
                       ))}
                     </div>
                   )}

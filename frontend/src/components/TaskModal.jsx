@@ -72,8 +72,8 @@ export default function TaskModal({ open, mode = 'add', projectId, task, tasks =
 
     try {
       const url = mode === 'edit'
-        ? `http://localhost:5000/api/tasks/${task.id}`
-        : `http://localhost:5000/api/projects/${projectId}/tasks`;
+        ? `${import.meta.env.VITE_API_URL}/api/tasks/${task.id}`
+        : `${import.meta.env.VITE_API_URL}/api/projects/${projectId}/tasks`;
       const response = await fetch(url, {
         method: mode === 'edit' ? 'PATCH' : 'POST',
         body: (() => {
@@ -225,7 +225,7 @@ export default function TaskModal({ open, mode = 'add', projectId, task, tasks =
                 .filter((imageUrl) => !removedPictureUrls.includes(imageUrl))
                 .map((imageUrl) => (
                   <div key={imageUrl} className="relative">
-                    <img src={`http://localhost:5000${imageUrl}`} alt="Image de la tâche" className="h-20 w-full rounded-lg border object-cover" />
+                    <img src={`${import.meta.env.VITE_API_URL}${imageUrl}`} alt="Image de la tâche" className="h-20 w-full rounded-lg border object-cover" />
                     <button type="button" aria-label="Supprimer cette image" onClick={() => setRemovedPictureUrls((current) => [...current, imageUrl])} className="absolute right-1 top-1 rounded-full bg-white/90 px-2 py-1 text-xs font-bold text-red-600 shadow">×</button>
                   </div>
                 ))}

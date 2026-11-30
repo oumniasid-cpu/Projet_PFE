@@ -7,7 +7,7 @@ import {
 
 import SideBar from '../components/SideBar';
 
-const API_BASE = 'http://localhost:5000/api/auth';
+const API_BASE = `${import.meta.env.VITE_API_URL}/api/auth`;
 
 export default function Settings() {
   const storedUser = JSON.parse(localStorage.getItem('user') || '{}');

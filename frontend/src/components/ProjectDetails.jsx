@@ -136,7 +136,7 @@ const AnalyticsTab = ({ projectId, authToken, project ,hideBudget }) => {
 
         // 1. Task status
         const statusRes = await fetch(
-          `http://localhost:5000/api/projects/${projectId}/analytics/task-status`,
+          `${import.meta.env.VITE_API_URL}/api/projects/${projectId}/analytics/task-status`,
           { headers }
         );
         if (!statusRes.ok) throw new Error(`Task status error ${statusRes.status}`);
@@ -145,7 +145,7 @@ const AnalyticsTab = ({ projectId, authToken, project ,hideBudget }) => {
 
         // 2. Progress over time (new endpoint)
         const progressRes = await fetch(
-          `http://localhost:5000/api/projects/${projectId}/analytics/progress-over-time`,
+          `${import.meta.env.VITE_API_URL}/api/projects/${projectId}/analytics/progress-over-time`,
           { headers }
         );
         if (progressRes.ok) {
@@ -157,7 +157,7 @@ const AnalyticsTab = ({ projectId, authToken, project ,hideBudget }) => {
        // 3. Budget breakdown
         if (!hideBudget) {
           const budgetRes = await fetch(
-            `http://localhost:5000/api/projects/${projectId}/analytics/budget-breakdown`,
+            `${import.meta.env.VITE_API_URL}/api/projects/${projectId}/analytics/budget-breakdown`,
             { headers }
           );
           if (budgetRes.ok) {
@@ -169,7 +169,7 @@ const AnalyticsTab = ({ projectId, authToken, project ,hideBudget }) => {
         // 4. On-time rate + reports count (consolidated endpoint — the only
         // one that computes these two figures server-side)
         const summaryRes = await fetch(
-          `http://localhost:5000/api/projects/${projectId}/analytics`,
+          `${import.meta.env.VITE_API_URL}/api/projects/${projectId}/analytics`,
           { headers }
         );
         if (summaryRes.ok) {
@@ -437,7 +437,7 @@ const DocumentsTab = ({ projectId }) => {
   const loadDocs = useCallback(async () => {
     try {
       const token = localStorage.getItem('token');
-      const res = await fetch(`http://localhost:5000/api/documents/project/${projectId}`, {
+      const res = await fetch(`${import.meta.env.VITE_API_URL}/api/documents/project/${projectId}`, {
         headers: { Authorization: `Bearer ${token}` },
       });
       if (res.ok) setDocs(await res.json());
@@ -467,7 +467,7 @@ const DocumentsTab = ({ projectId }) => {
               : 'Other';
       form.append('category', cat);
       form.append('name', file.name.replace(/\.[^.]+$/, ''));
-      await fetch('http://localhost:5000/api/documents/upload', {
+      await fetch(`${import.meta.env.VITE_API_URL}/api/documents/upload`, {
         method: 'POST',
         headers: { Authorization: `Bearer ${token}` },
         body: form,
@@ -738,7 +738,7 @@ export default function ProjectDetails({ projectId, onBack }) {
     const load = async () => {
       try {
         const token = localStorage.getItem('token');
-        const res = await fetch(`http://localhost:5000/api/projects/${projectId}`, {
+        const res = await fetch(`${import.meta.env.VITE_API_URL}/api/projects/${projectId}`, {
           headers: { 'Authorization': `Bearer ${token}`, 'Content-Type': 'application/json' },
         });
         if (!res.ok) throw new Error('Not found');
@@ -754,7 +754,7 @@ export default function ProjectDetails({ projectId, onBack }) {
 
   useEffect(() => {
     if (activeTab === 'daily-reports' && projectId) {
-      fetch(`http://localhost:5000/api/reports/project/${projectId}`, {
+      fetch(`${import.meta.env.VITE_API_URL}/api/reports/project/${projectId}`, {
         headers: { Authorization: `Bearer ${authToken}` },
       })
         .then(r => r.json()).then(setReports).catch(console.error);
@@ -768,7 +768,7 @@ export default function ProjectDetails({ projectId, onBack }) {
     setReportDetailLoading(true);
     setReportDetailError(null);
     try {
-      const res = await fetch(`http://localhost:5000/api/reports/${reportId}`, {
+      const res = await fetch(`${import.meta.env.VITE_API_URL}/api/reports/${reportId}`, {
         headers: { Authorization: `Bearer ${authToken}` },
       });
       if (!res.ok) throw new Error(`Erreur ${res.status}`);
@@ -788,7 +788,7 @@ export default function ProjectDetails({ projectId, onBack }) {
     if (activeTab === 'alerts' && projectId) {
       setAlertsLoading(true);
       setAlertsError(null);
-      fetch(`http://localhost:5000/api/projects/${projectId}/alerts`, {
+      fetch(`${import.meta.env.VITE_API_URL}/api/projects/${projectId}/alerts`, {
         headers: { Authorization: `Bearer ${authToken}` },
       })
         .then(r => {
@@ -809,7 +809,7 @@ export default function ProjectDetails({ projectId, onBack }) {
     setGanttLoading(true);
     setGanttError(null);
     try {
-      const res = await fetch(`http://localhost:5000/api/projects/${projectId}/tasks`, {
+      const res = await fetch(`${import.meta.env.VITE_API_URL}/api/projects/${projectId}/tasks`, {
         headers: { Authorization: `Bearer ${authToken}` },
       });
       if (!res.ok) throw new Error(`Erreur ${res.status}`);
@@ -828,7 +828,7 @@ export default function ProjectDetails({ projectId, onBack }) {
 
   const handleDeleteTask = async (taskId) => {
     try {
-      const res = await fetch(`http://localhost:5000/api/tasks/${taskId}`, {
+      const res = await fetch(`${import.meta.env.VITE_API_URL}/api/tasks/${taskId}`, {
         method: 'DELETE',
         headers: { Authorization: `Bearer ${authToken}` },
       });

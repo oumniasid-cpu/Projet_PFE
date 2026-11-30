@@ -1,7 +1,7 @@
 import React, { useState, useEffect } from 'react';
 
 // Same base URL you already use in ProjectDetails.jsx
-export const API_BASE = 'http://localhost:5000';
+export const API_BASE = import.meta.env.VITE_API_URL;
 
 export const C = {
   primary: '#1d37c8', mid: '#378add', light: '#85b7eb', lighter: '#b5d4f4',

@@ -47,7 +47,7 @@ const Projects = () => {
     setError(null);
     try {
       const token = localStorage.getItem('token');
-      const res = await fetch('http://localhost:5000/api/projects', {
+      const res = await fetch(`${import.meta.env.VITE_API_URL}/api/projects`, {
         headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' }
       });
       if (!res.ok) throw new Error('Erreur lors du chargement des projets');

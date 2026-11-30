@@ -44,7 +44,7 @@ const DailyReports = () => {
   const fetchProjects = async () => {
     setLoading(true);
     try {
-      const response = await fetch('http://localhost:5000/api/projects', {
+      const response = await fetch(`${import.meta.env.VITE_API_URL}/api/projects`, {
         headers: {
           'Authorization': `Bearer ${localStorage.getItem('token')}`
         }
@@ -73,7 +73,7 @@ const DailyReports = () => {
 
     try {
       // Dans handleImportMSProject
-      const response = await fetch('http://localhost:5000/api/projects/import-mpp', { //
+      const response = await fetch(`${import.meta.env.VITE_API_URL}/api/projects/import-mpp`, { //
         method: 'POST',
         headers: {
           'Authorization': `Bearer ${localStorage.getItem('token')}` // Indispensable car la route est protégée
@@ -101,7 +101,7 @@ const DailyReports = () => {
 
   const envoyerRapport = async () => {
   try {
-    const res = await fetch('http://localhost:5000/api/envoyer-rapport', {
+    const res = await fetch(`${import.meta.env.VITE_API_URL}/api/envoyer-rapport`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({
@@ -141,7 +141,7 @@ const DailyReports = () => {
     setGenerating(true);
     setMessage({ type: '', text: '' });
     try {
-      const response = await fetch('http://localhost:5000/api/reports/generate-ai', {
+      const response = await fetch(`${import.meta.env.VITE_API_URL}/api/reports/generate-ai`, {
         method: 'POST',
         headers: {
           'Content-Type': 'application/json',
@@ -169,7 +169,7 @@ const DailyReports = () => {
     setSubmitting(true);
     setMessage({ type: '', text: '' });
     try {
-      const response = await fetch('http://localhost:5000/api/reports/add', {
+      const response = await fetch(`${import.meta.env.VITE_API_URL}/api/reports/add`, {
         method: 'POST',
         headers: {
           'Content-Type': 'application/json',

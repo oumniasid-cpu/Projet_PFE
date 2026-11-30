@@ -25,7 +25,7 @@ const Login = () => {
     setLoginMessage('');
 
     try {
-      const response = await axios.post('http://localhost:5000/api/auth/login', {
+      const response = await axios.post(`${import.meta.env.VITE_API_URL}/api/auth/login`, {
         email,
         password
       });
@@ -48,7 +48,7 @@ const Login = () => {
     setResetBusy(true);
 
     try {
-      const response = await axios.post('http://localhost:5000/api/auth/forgot-password', { email });
+      const response = await axios.post(`${import.meta.env.VITE_API_URL}/api/auth/forgot-password`, { email });
       setResetCodeSent(true);
       setResetMessage(response.data.message);
     } catch (err) {
@@ -65,7 +65,7 @@ const Login = () => {
     setResetBusy(true);
 
     try {
-      const response = await axios.post('http://localhost:5000/api/auth/reset-password', {
+      const response = await axios.post(`${import.meta.env.VITE_API_URL}/api/auth/reset-password`, {
         email,
         code: resetCode,
         newPassword,
