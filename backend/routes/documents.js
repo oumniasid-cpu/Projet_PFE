@@ -21,15 +21,21 @@ const receiveUpload = multer({
   storage: multer.memoryStorage(),
   limits: { fileSize: maxFileSize },
 }).single('file');
-const allowedCategories = ['Contract', 'Blueprint', 'Permit', 'Report', 'Other'];
+const allowedCategories = ['Contract', 'Blueprint', 'Permit', 'Pictures', 'Report', 'Other'];
 
 function categorizeDocument(fileName) {
+  const extension = path.extname(fileName).toLowerCase();
+  if (['.jpg', '.jpeg', '.png', '.webp', '.gif', '.bmp', '.tif', '.tiff', '.svg'].includes(extension)) {
+    return 'Pictures';
+  }
+
   const normalizedName = fileName
     .normalize('NFD')
     .replace(/[\u0300-\u036f]/g, '')
     .replace(/[_-]+/g, ' ')
     .toLowerCase();
 
+  if (/\b(picture|pictures|photo|photos|image|images)\b/.test(normalizedName)) return 'Pictures';
   if (/\b(contract|contrat|agreement|accord)\b/.test(normalizedName)) return 'Contract';
   if (/\b(blueprint|plan|drawing|design|architectural|schema)\b/.test(normalizedName)) return 'Blueprint';
   if (/\b(permit|permis|authorization|autorisation|license|licence)\b/.test(normalizedName)) return 'Permit';

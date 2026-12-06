@@ -1,0 +1,2 @@
+ALTER TABLE task_images
+  ADD COLUMN IF NOT EXISTS file_data BYTEA;

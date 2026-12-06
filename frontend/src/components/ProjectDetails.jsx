@@ -5,7 +5,7 @@ import {
   ArrowLeft, Calendar, Users, Clock,
   Layers, Wallet, FileText, AlertTriangle,
   Plus, ChevronRight, BarChart2, Target, TrendingDown, CalendarDays,
-  Upload, Download, Search, FileCheck, Map, ClipboardList, ListTodo
+  Upload, Download, Search, FileCheck, Map, ClipboardList, ListTodo, Image as ImageIcon
 } from 'lucide-react';
 import GanttChart from '../components/GanttChart';
 import Sidebar from '../components/SideBar';
@@ -407,13 +407,15 @@ const BudgetPlaceholder = ({ project }) => {
 };
 
 // ── DOCUMENTS TAB ──────────────────────────────────────────────────────────────
-const DOC_CATEGORIES = ['All', 'Contract', 'Blueprint', 'Permit', 'Report', 'Other'];
+const DOC_CATEGORIES = ['All', 'Contract', 'Blueprint', 'Permit', 'Pictures', 'Report', 'Other'];
+const UPLOAD_CATEGORIES = ['Auto-detect', ...DOC_CATEGORIES.slice(1)];
 
 const categoryStyle = (type) => {
   const map = {
     Contract: { icon: FileCheck, color: '#1d37c8', bg: '#e6f1fb' },
     Blueprint: { icon: Map, color: '#0891b2', bg: '#e0f2fe' },
     Permit: { icon: ClipboardList, color: '#d97706', bg: '#fef3c7' },
+    Pictures: { icon: ImageIcon, color: '#7c3aed', bg: '#ede9fe' },
     Report: { icon: FileText, color: '#16a34a', bg: '#dcfce7' },
     Other: { icon: FileText, color: '#6b7280', bg: '#f3f4f6' },
   };
@@ -430,6 +432,7 @@ const DocumentsTab = ({ projectId }) => {
   const [docs, setDocs] = useState([]);
   const [loading, setLoading] = useState(true);
   const [activeFilter, setActiveFilter] = useState('All');
+  const [uploadCategory, setUploadCategory] = useState('Auto-detect');
   const [search, setSearch] = useState('');
   const [uploading, setUploading] = useState(false);
   const [actionError, setActionError] = useState('');
@@ -470,6 +473,7 @@ const DocumentsTab = ({ projectId }) => {
       form.append('file', file);
       form.append('project_id', projectId);
       form.append('name', file.name.replace(/\.[^.]+$/, ''));
+      if (uploadCategory !== 'Auto-detect') form.append('category', uploadCategory);
       const res = await fetch(`${import.meta.env.VITE_API_URL || ''}/api/documents/upload`, {
         method: 'POST',
         headers: { Authorization: `Bearer ${token}` },

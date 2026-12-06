@@ -2,6 +2,7 @@ const express = require('express');
 const multer = require('multer');
 const path = require('path');
 const fs = require('fs');
+const crypto = require('crypto');
 const pool = require('../db');
 const authenticateToken = require('../middleware/authMiddleware');
 const { logActivity } = require('./notifications');
@@ -11,13 +12,7 @@ const MAX_TASK_IMAGES = 10;
 
 const taskImageDir = path.join(__dirname, '../uploads/tasks');
 const imageUpload = multer({
-  storage: multer.diskStorage({
-    destination: (req, file, cb) => {
-      fs.mkdirSync(taskImageDir, { recursive: true });
-      cb(null, taskImageDir);
-    },
-    filename: (req, file, cb) => cb(null, `${Date.now()}-${Math.round(Math.random() * 1e9)}${path.extname(file.originalname).toLowerCase()}`),
-  }),
+  storage: multer.memoryStorage(),
   limits: { fileSize: 5 * 1024 * 1024, files: MAX_TASK_IMAGES },
   fileFilter: (req, file, cb) => {
     const valid = ['image/jpeg', 'image/png', 'image/webp'].includes(file.mimetype) && /\.(jpe?g|png|webp)$/i.test(file.originalname);
@@ -26,9 +21,7 @@ const imageUpload = multer({
 });
 const uploadTaskImages = (req, res, next) => imageUpload.array('pictures', MAX_TASK_IMAGES)(req, res, async (error) => {
   const files = req.files || [];
-  const cleanup = () => Promise.all(files.map((file) => fs.promises.unlink(file.path).catch(() => {})));
   if (error) {
-    await cleanup();
     const tooManyFiles = error instanceof multer.MulterError && ['LIMIT_UNEXPECTED_FILE', 'LIMIT_FILE_COUNT'].includes(error.code);
     const tooLarge = error instanceof multer.MulterError && error.code === 'LIMIT_FILE_SIZE';
     return res.status(tooLarge || tooManyFiles ? 413 : 400).json({
@@ -37,21 +30,63 @@ const uploadTaskImages = (req, res, next) => imageUpload.array('pictures', MAX_T
     });
   }
   for (const file of files) {
-    try {
-      const bytes = await fs.promises.readFile(file.path);
-      const isPng = bytes.subarray(0, 8).equals(Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]));
-      const isJpeg = bytes[0] === 0xff && bytes[1] === 0xd8 && bytes[2] === 0xff;
-      const isWebp = bytes.toString('ascii', 0, 4) === 'RIFF' && bytes.toString('ascii', 8, 12) === 'WEBP';
-      if (!isPng && !isJpeg && !isWebp) {
-        await cleanup();
-        return res.status(400).json({ success: false, error: 'Un fichier sélectionné n’est pas une image valide.' });
-      }
-    } catch (readError) {
-      await cleanup();
-      return next(readError);
+    const bytes = file.buffer;
+    const isPng = bytes.subarray(0, 8).equals(Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]));
+    const isJpeg = bytes[0] === 0xff && bytes[1] === 0xd8 && bytes[2] === 0xff;
+    const isWebp = bytes.toString('ascii', 0, 4) === 'RIFF' && bytes.toString('ascii', 8, 12) === 'WEBP';
+    if (!isPng && !isJpeg && !isWebp) {
+      return res.status(400).json({ success: false, error: 'Un fichier sélectionné n’est pas une image valide.' });
     }
   }
   next();
+});
+
+const createTaskImageUrl = (file) =>
+  `/api/tasks/images/${crypto.randomBytes(18).toString('hex')}${path.extname(file.originalname).toLowerCase()}`;
+
+const getLegacyTaskImagePath = (imageUrl) => {
+  const prefix = '/uploads/tasks/';
+  if (typeof imageUrl !== 'string' || !imageUrl.startsWith(prefix)) return null;
+  const fileName = imageUrl.slice(prefix.length);
+  if (!fileName || path.basename(fileName) !== fileName) return null;
+
+  const resolvedPath = path.resolve(taskImageDir, fileName);
+  const relativePath = path.relative(taskImageDir, resolvedPath);
+  if (!relativePath || relativePath === '..' || relativePath.startsWith(`..${path.sep}`) || path.isAbsolute(relativePath)) {
+    return null;
+  }
+  return resolvedPath;
+};
+
+// Legacy task images were public under /uploads; keep database-backed images
+// public as well so existing <img> consumers can load them without auth headers.
+router.get('/tasks/images/:imageName', async (req, res, next) => {
+  const { imageName } = req.params;
+  if (!/^[a-f0-9]{36}\.(?:jpe?g|png|webp)$/i.test(imageName)) {
+    return res.status(404).end();
+  }
+
+  try {
+    const imageUrl = `/api/tasks/images/${imageName}`;
+    const { rows } = await pool.query(
+      'SELECT file_data FROM task_images WHERE image_url = $1',
+      [imageUrl]
+    );
+    if (!rows.length || !Buffer.isBuffer(rows[0].file_data)) return res.status(404).end();
+
+    const extension = path.extname(imageName).toLowerCase();
+    const contentType = extension === '.png'
+      ? 'image/png'
+      : extension === '.webp'
+        ? 'image/webp'
+        : 'image/jpeg';
+    res.set('Content-Type', contentType);
+    res.set('X-Content-Type-Options', 'nosniff');
+    res.set('Cache-Control', 'public, max-age=31536000, immutable');
+    return res.send(rows[0].file_data);
+  } catch (error) {
+    next(error);
+  }
 });
 
 // Normalise un rôle pour la comparaison : minuscules, sans accents,
@@ -270,7 +305,6 @@ router.post('/projects/:project_id/tasks', authenticateToken, canManageTasks, up
   try {
     const task = req.body;
     if (!task.name || !task.planned_start || !task.planned_end) {
-      await Promise.all((req.files || []).map((file) => fs.promises.unlink(file.path).catch(() => {})));
       return res.status(400).json({ success: false, error: 'name, planned_start et planned_end sont requis.' });
     }
     const duration = computeDuration(task.planned_start, task.planned_end, task.duration_days);
@@ -306,15 +340,17 @@ router.post('/projects/:project_id/tasks', authenticateToken, canManageTasks, up
       ]);
       const imageUrls = [];
       for (const file of req.files || []) {
-        const imageUrl = `/uploads/tasks/${file.filename}`;
-        await client.query('INSERT INTO task_images (task_id, image_url) VALUES ($1, $2)', [rows[0].id, imageUrl]);
+        const imageUrl = createTaskImageUrl(file);
+        await client.query(
+          'INSERT INTO task_images (task_id, image_url, file_data) VALUES ($1, $2, $3)',
+          [rows[0].id, imageUrl, file.buffer]
+        );
         imageUrls.push(imageUrl);
       }
       await client.query('COMMIT');
       res.status(201).json({ success: true, task: { ...rows[0], pictures: imageUrls } });
     } catch (error) {
       await client.query('ROLLBACK');
-      await Promise.all((req.files || []).map((file) => fs.promises.unlink(file.path).catch(() => {})));
       next(error);
     } finally {
       client.release();
@@ -390,7 +426,6 @@ router.patch('/tasks/:task_id', authenticateToken, canManageTasks, uploadTaskIma
     const retainedCount = existingPictures.rows.filter(({ image_url }) => !removedPictureUrls.includes(image_url)).length;
     if (retainedCount + uploadedFiles.length > MAX_TASK_IMAGES) {
       await client.query('ROLLBACK');
-      await Promise.all(uploadedFiles.map((file) => fs.promises.unlink(file.path).catch(() => {})));
       return res.status(400).json({ success: false, error: `Une tâche peut contenir au maximum ${MAX_TASK_IMAGES} images.` });
     }
 
@@ -414,7 +449,11 @@ router.patch('/tasks/:task_id', authenticateToken, canManageTasks, uploadTaskIma
       ? await client.query('DELETE FROM task_images WHERE task_id = $1 AND image_url = ANY($2::text[]) RETURNING image_url', [req.params.task_id, removedPictureUrls])
       : { rows: [] };
     for (const file of uploadedFiles) {
-      await client.query('INSERT INTO task_images (task_id, image_url) VALUES ($1, $2)', [req.params.task_id, `/uploads/tasks/${file.filename}`]);
+      const imageUrl = createTaskImageUrl(file);
+      await client.query(
+        'INSERT INTO task_images (task_id, image_url, file_data) VALUES ($1, $2, $3)',
+        [req.params.task_id, imageUrl, file.buffer]
+      );
     }
     await updateProjectActualCost(client, updated.rows[0].project_id);
     await client.query('COMMIT');
@@ -430,7 +469,15 @@ router.patch('/tasks/:task_id', authenticateToken, canManageTasks, uploadTaskIma
         removed_images: removedRows.rows.length,
       },
     });
-    await Promise.all(removedRows.rows.map(({ image_url }) => fs.promises.unlink(path.join(__dirname, '..', image_url.replace(/^\//, ''))).catch(() => {})));
+    await Promise.all(removedRows.rows.map(async ({ image_url }) => {
+      const filePath = getLegacyTaskImagePath(image_url);
+      if (!filePath) return;
+      try {
+        await fs.promises.unlink(filePath);
+      } catch (error) {
+        if (error.code !== 'ENOENT') console.error('Failed to remove legacy task image:', error);
+      }
+    }));
     const { rows: pictures } = await pool.query(
       `SELECT image_url FROM (
          SELECT picture AS image_url, created_at, 0 AS image_id FROM tasks WHERE id = $1 AND picture IS NOT NULL
@@ -442,7 +489,6 @@ router.patch('/tasks/:task_id', authenticateToken, canManageTasks, uploadTaskIma
     res.json({ success: true, task: { ...updated.rows[0], pictures: pictures.map((row) => row.image_url) } });
   } catch (error) {
     await client.query('ROLLBACK');
-    await Promise.all(uploadedFiles.map((file) => fs.promises.unlink(file.path).catch(() => {})));
     next(error);
   } finally {
     client.release();
