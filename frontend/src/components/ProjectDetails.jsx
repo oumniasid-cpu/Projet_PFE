@@ -409,20 +409,6 @@ const BudgetPlaceholder = ({ project }) => {
 // ── DOCUMENTS TAB ──────────────────────────────────────────────────────────────
 const DOC_CATEGORIES = ['All', 'Contract', 'Blueprint', 'Permit', 'Report', 'Other'];
 
-const categorizeDocument = (fileName) => {
-  const normalizedName = fileName
-    .normalize('NFD')
-    .replace(/[\u0300-\u036f]/g, '')
-    .replace(/[_-]+/g, ' ')
-    .toLowerCase();
-
-  if (/\b(contract|contrat|agreement|accord)\b/.test(normalizedName)) return 'Contract';
-  if (/\b(blueprint|plan|drawing|design|architectural|schema)\b/.test(normalizedName)) return 'Blueprint';
-  if (/\b(permit|permis|authorization|autorisation|license|licence)\b/.test(normalizedName)) return 'Permit';
-  if (/\b(report|rapport|audit|inspection|progress)\b/.test(normalizedName)) return 'Report';
-  return 'Other';
-};
-
 const categoryStyle = (type) => {
   const map = {
     Contract: { icon: FileCheck, color: '#1d37c8', bg: '#e6f1fb' },
@@ -545,18 +531,6 @@ const DocumentsTab = ({ projectId }) => {
           <p style={{ fontSize: 13, color: '#6b7280' }}>Contracts, blueprints, permits, and reports</p>
         </div>
         <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
-          <select
-            aria-label="Document category"
-            value={uploadCategory}
-            onChange={e => setUploadCategory(e.target.value)}
-            disabled={uploading}
-            style={{
-              padding: '10px 12px', borderRadius: 10, border: `1px solid ${C.lighter}`,
-              color: C.dark, background: '#fff', fontSize: 12, cursor: 'pointer',
-            }}
-          >
-            {UPLOAD_CATEGORIES.map(category => <option key={category} value={category}>{category}</option>)}
-          </select>
           <button
             onClick={() => fileInputRef.current?.click()}
             disabled={uploading}
