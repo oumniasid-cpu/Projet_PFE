@@ -113,7 +113,15 @@ export default function EVMCard({ projectId }) {
             {delayEstimateDays !== null && (
                 <div className="mt-4 p-3 bg-yellow-50 rounded-lg">
                     <p className="text-sm">
-                        Retard estimé : <strong>{delayEstimateDays} jours</strong> par rapport à la date contractuelle
+                        {delayEstimateDays > 0
+                            ? 'Retard estimé'
+                            : delayEstimateDays < 0
+                                ? 'Avance estimée'
+                                : 'Aucun écart estimé'}
+                        {delayEstimateDays !== 0 && (
+                            <> : <strong>{Math.abs(delayEstimateDays)} jours</strong></>
+                        )}
+                        {' '}par rapport à la date contractuelle
                     </p>
                 </div>
             )}
