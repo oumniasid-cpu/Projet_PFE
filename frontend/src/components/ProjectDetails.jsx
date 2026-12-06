@@ -408,7 +408,6 @@ const BudgetPlaceholder = ({ project }) => {
 
 // ── DOCUMENTS TAB ──────────────────────────────────────────────────────────────
 const DOC_CATEGORIES = ['All', 'Contract', 'Blueprint', 'Permit', 'Report', 'Other'];
-const UPLOAD_CATEGORIES = ['Auto-detect', ...DOC_CATEGORIES.slice(1)];
 
 const categorizeDocument = (fileName) => {
   const normalizedName = fileName
@@ -447,7 +446,6 @@ const DocumentsTab = ({ projectId }) => {
   const [activeFilter, setActiveFilter] = useState('All');
   const [search, setSearch] = useState('');
   const [uploading, setUploading] = useState(false);
-  const [uploadCategory, setUploadCategory] = useState('Auto-detect');
   const [actionError, setActionError] = useState('');
   const [downloadingId, setDownloadingId] = useState(null);
   const [loadError, setLoadError] = useState('');
@@ -485,7 +483,6 @@ const DocumentsTab = ({ projectId }) => {
       const form = new FormData();
       form.append('file', file);
       form.append('project_id', projectId);
-      form.append('category', uploadCategory === 'Auto-detect' ? categorizeDocument(file.name) : uploadCategory);
       form.append('name', file.name.replace(/\.[^.]+$/, ''));
       const res = await fetch(`${import.meta.env.VITE_API_URL || ''}/api/documents/upload`, {
         method: 'POST',
