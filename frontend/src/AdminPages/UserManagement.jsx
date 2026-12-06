@@ -64,16 +64,16 @@ export default function UserManagement() {
   const handleAddUser = async (data) => {
     setActionError(null);
     try {
-      const { user, emailSent, tempPassword } = await api('', {
+      const { user, emailSent } = await api('', {
         method: 'POST',
-        body: { name: data.name, email: data.email, role: data.role },
+        body: { name: data.name, email: data.email, role: data.role, password: data.password },
       });
       setUsers((prev) => [user, ...prev]);
       setShowAddUser(false);
       alert(
         emailSent
-          ? `Invitation envoyée par e-mail à ${user.name}.`
-          : `Utilisateur créé. SMTP non configuré : transmettez ce mot de passe temporaire manuellement à ${user.email} :\n${tempPassword}`
+          ? `Invitation envoyée par e-mail à ${user.name}. Communiquez-lui son mot de passe séparément.`
+          : `Utilisateur créé. Communiquez le mot de passe défini à ${user.email} par un canal sécurisé.`
       );
       return true;
     } catch (e) {

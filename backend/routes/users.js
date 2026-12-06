@@ -3,8 +3,8 @@
 //
 // Endpoints utilisés par src/pages/UserManagement.jsx :
 //   GET    /api/users       -> liste des utilisateurs
-//   POST   /api/users       -> crée un utilisateur (mot de passe temporaire
-//                              généré et, si SMTP configuré, envoyé par e-mail)
+//   POST   /api/users       -> crée un utilisateur (mot de passe fourni ou
+//                              temporaire généré, invitation e-mail facultative)
 //   PATCH  /api/users/:id   -> met à jour role et/ou status
 //   DELETE /api/users/:id   -> supprime un utilisateur
 //
@@ -47,8 +47,8 @@ const adminOnly = (req, res, next) => (isAdmin(req.user?.role) ? next() : res.st
 const VALID_ROLES = ['admin', 'sous_admin', 'chef_projet', 'ingenieur']; // 'customer' retiré, remplacé par chef_projet
 
 // ── e-mail d'invitation (best effort : si SMTP n'est pas configuré,
-//    on renvoie quand même le mot de passe temporaire dans la réponse
-//    pour que l'admin puisse le transmettre lui-même) ─────────────
+//    un mot de passe temporaire généré reste disponible en secours pour les
+//    anciens appels qui ne fournissent pas de mot de passe) ──────────
 const transporter = process.env.SMTP_HOST
   ? nodemailer.createTransport({
       host: process.env.SMTP_HOST,
@@ -60,14 +60,18 @@ const transporter = process.env.SMTP_HOST
 async function sendInvite(email, name, tempPassword) {
   if (!transporter) return false;
   try {
+    const passwordInstructions = tempPassword
+      ? `<p>Mot de passe temporaire : <b>${tempPassword}</b></p>
+         <p>Merci de le changer dès votre première connexion.</p>`
+      : `<p>Votre mot de passe initial a été défini par l'administrateur. Contactez-le si vous ne l'avez pas reçu.</p>`;
     await transporter.sendMail({
       from: process.env.MAIL_FROM,
       to: email,
       subject: 'Votre accès BuildTrack',
       html: `<p>Bonjour ${name},</p>
              <p>Un compte a été créé pour vous sur BuildTrack.</p>
-             <p>Identifiant : <b>${email}</b><br>Mot de passe temporaire : <b>${tempPassword}</b></p>
-             <p>Merci de le changer dès votre première connexion.</p>`,
+             <p>Identifiant : <b>${email}</b></p>
+             ${passwordInstructions}`,
     });
     return true;
   } catch (e) {
@@ -89,18 +93,24 @@ router.get('/', authenticate, adminOnly, async (req, res) => {
   }
 });
 
-// POST /api/users  body: { name, email, role }
+// POST /api/users  body: { name, email, role, password? }
 router.post('/', authenticate, adminOnly, async (req, res) => {
-  const { name, email, role } = req.body || {};
+  const body = req.body || {};
+  const { name, email, role, password } = body;
+  const passwordProvided = Object.prototype.hasOwnProperty.call(body, 'password');
   if (!name || !email || !role) return res.status(400).json({ message: 'name, email et role sont requis.' });
   if (!VALID_ROLES.includes(role)) return res.status(400).json({ message: `role doit être l'un de : ${VALID_ROLES.join(', ')}` });
+  if (passwordProvided && (typeof password !== 'string' || password.length < 6)) {
+    return res.status(400).json({ message: 'Le mot de passe doit contenir au moins 6 caractères.' });
+  }
 
   try {
     const exists = await pool.query('SELECT 1 FROM users WHERE lower(email) = lower($1)', [email]);
     if (exists.rowCount) return res.status(409).json({ message: 'Cet e-mail est déjà utilisé.' });
 
-    const tempPassword = crypto.randomBytes(6).toString('base64url'); // ex: "k3F9pQ2x"
-    const hash = await bcrypt.hash(tempPassword, 10);
+    const tempPassword = passwordProvided ? null : crypto.randomBytes(6).toString('base64url');
+    const initialPassword = passwordProvided ? password : tempPassword;
+    const hash = await bcrypt.hash(initialPassword, 10);
 
     const { rows: [user] } = await pool.query(
       `INSERT INTO users (name, email, role, status, password)
@@ -110,7 +120,11 @@ router.post('/', authenticate, adminOnly, async (req, res) => {
     );
 
     const emailSent = await sendInvite(email, name, tempPassword);
-    res.status(201).json({ user, emailSent, tempPassword: emailSent ? undefined : tempPassword });
+    res.status(201).json({
+      user,
+      emailSent,
+      tempPassword: !passwordProvided && !emailSent ? tempPassword : undefined,
+    });
   } catch (e) {
     console.error('[POST /users]', e);
     res.status(500).json({ message: "Erreur lors de la création de l'utilisateur." });

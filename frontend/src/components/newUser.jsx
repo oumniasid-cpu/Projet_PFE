@@ -7,6 +7,7 @@ export default function NewUser({ open, onOpenChange, onSubmit }) {
     name: '',
     email: '',
     role: 'ingenieur',
+    password: '',
     phone: '',
     company: ''
   };
@@ -18,6 +19,11 @@ export default function NewUser({ open, onOpenChange, onSubmit }) {
     const numbersOnly = val.replace(/\D/g, '');
     const formatted = numbersOnly.length > 0 ? '+' + numbersOnly : '';
     setFormData({ ...formData, phone: formatted });
+  };
+
+  const handleClose = () => {
+    setFormData((current) => ({ ...current, password: '' }));
+    onOpenChange(false);
   };
 
   const handleSubmit = async (e) => {
@@ -38,10 +44,11 @@ export default function NewUser({ open, onOpenChange, onSubmit }) {
         <div className="p-6 border-b border-gray-100 flex justify-between items-center bg-gray-50/50">
           <div>
             <h2 className="text-xl font-bold text-gray-900">Add Team Member</h2>
-            <p className="text-sm text-gray-500">Ils recevront une invitation par email.</p>
+            <p className="text-sm text-gray-500">Définissez son mot de passe initial.</p>
           </div>
           <button 
-            onClick={() => onOpenChange(false)}
+            type="button"
+            onClick={handleClose}
             className="p-2 hover:bg-gray-200 rounded-full transition-colors"
           >
             <X size={20} />
@@ -77,6 +84,21 @@ export default function NewUser({ open, onOpenChange, onSubmit }) {
               className="w-full p-2.5 border border-gray-200 rounded-xl outline-none focus:ring-2 focus:ring-blue-500"
               value={formData.email}
               onChange={(e) => setFormData({...formData, email: e.target.value})}
+            />
+          </div>
+
+          {/* Password */}
+          <div className="space-y-1">
+            <label className="text-xs font-bold text-gray-500 uppercase">Mot de passe *</label>
+            <input
+              required
+              type="password"
+              minLength={6}
+              autoComplete="new-password"
+              placeholder="6 caractères minimum"
+              className="w-full p-2.5 border border-gray-200 rounded-xl outline-none focus:ring-2 focus:ring-blue-500"
+              value={formData.password}
+              onChange={(e) => setFormData({ ...formData, password: e.target.value })}
             />
           </div>
 
@@ -158,7 +180,7 @@ export default function NewUser({ open, onOpenChange, onSubmit }) {
           <div className="flex gap-3 pt-4 border-t border-gray-100">
             <button 
               type="button"
-              onClick={() => onOpenChange(false)}
+              onClick={handleClose}
               className="flex-1 px-4 py-2.5 border border-gray-200 text-gray-600 font-bold rounded-xl hover:bg-gray-50 transition-all"
             >
               Cancel
