@@ -5,7 +5,7 @@ import {
   ArrowLeft, Calendar, Users, Clock,
   Layers, Wallet, FileText, AlertTriangle,
   Plus, ChevronRight, BarChart2, Target, TrendingDown, CalendarDays,
-  Upload, Search, FileCheck, Map, ClipboardList, MoreHorizontal, ListTodo
+  Upload, Download, Search, FileCheck, Map, ClipboardList, ListTodo
 } from 'lucide-react';
 import GanttChart from '../components/GanttChart';
 import Sidebar from '../components/SideBar';
@@ -406,8 +406,23 @@ const BudgetPlaceholder = ({ project }) => {
   );
 };
 
-// ── DOCUMENTS TAB (unchanged, works with new backend) ──────────────────────────
+// ── DOCUMENTS TAB ──────────────────────────────────────────────────────────────
 const DOC_CATEGORIES = ['All', 'Contract', 'Blueprint', 'Permit', 'Report', 'Other'];
+const UPLOAD_CATEGORIES = ['Auto-detect', ...DOC_CATEGORIES.slice(1)];
+
+const categorizeDocument = (fileName) => {
+  const normalizedName = fileName
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .replace(/[_-]+/g, ' ')
+    .toLowerCase();
+
+  if (/\b(contract|contrat|agreement|accord)\b/.test(normalizedName)) return 'Contract';
+  if (/\b(blueprint|plan|drawing|design|architectural|schema)\b/.test(normalizedName)) return 'Blueprint';
+  if (/\b(permit|permis|authorization|autorisation|license|licence)\b/.test(normalizedName)) return 'Permit';
+  if (/\b(report|rapport|audit|inspection|progress)\b/.test(normalizedName)) return 'Report';
+  return 'Other';
+};
 
 const categoryStyle = (type) => {
   const map = {
@@ -432,17 +447,27 @@ const DocumentsTab = ({ projectId }) => {
   const [activeFilter, setActiveFilter] = useState('All');
   const [search, setSearch] = useState('');
   const [uploading, setUploading] = useState(false);
+  const [uploadCategory, setUploadCategory] = useState('Auto-detect');
+  const [actionError, setActionError] = useState('');
+  const [downloadingId, setDownloadingId] = useState(null);
+  const [loadError, setLoadError] = useState('');
   const fileInputRef = useRef(null);
 
   const loadDocs = useCallback(async () => {
     try {
       const token = localStorage.getItem('token');
-      const res = await fetch(`${import.meta.env.VITE_API_URL}/api/documents/project/${projectId}`, {
+      const res = await fetch(`${import.meta.env.VITE_API_URL || ''}/api/documents/project/${projectId}`, {
         headers: { Authorization: `Bearer ${token}` },
       });
-      if (res.ok) setDocs(await res.json());
+      const result = await res.json().catch(() => ({}));
+      if (!res.ok) throw new Error(result.error || result.message || `Unable to load documents (${res.status})`);
+      if (!Array.isArray(result)) throw new Error('The server returned an invalid documents list.');
+      setDocs(result);
+      setLoadError('');
     } catch (e) {
       console.error(e);
+      setDocs([]);
+      setLoadError(e.message || 'Unable to load documents.');
     } finally {
       setLoading(false);
     }
@@ -454,30 +479,57 @@ const DocumentsTab = ({ projectId }) => {
     const file = e.target.files?.[0];
     if (!file) return;
     setUploading(true);
+    setActionError('');
     try {
       const token = localStorage.getItem('token');
       const form = new FormData();
       form.append('file', file);
       form.append('project_id', projectId);
-      const name = file.name.toLowerCase();
-      const cat = name.includes('contract') ? 'Contract'
-        : name.includes('plan') || name.includes('blueprint') ? 'Blueprint'
-          : name.includes('permit') ? 'Permit'
-            : name.includes('report') ? 'Report'
-              : 'Other';
-      form.append('category', cat);
+      form.append('category', uploadCategory === 'Auto-detect' ? categorizeDocument(file.name) : uploadCategory);
       form.append('name', file.name.replace(/\.[^.]+$/, ''));
-      await fetch(`${import.meta.env.VITE_API_URL}/api/documents/upload`, {
+      const res = await fetch(`${import.meta.env.VITE_API_URL || ''}/api/documents/upload`, {
         method: 'POST',
         headers: { Authorization: `Bearer ${token}` },
         body: form,
       });
+      const result = await res.json().catch(() => ({}));
+      if (!res.ok) throw new Error(result.error || result.message || `Unable to upload document (${res.status})`);
       await loadDocs();
     } catch (err) {
       console.error(err);
+      setActionError(err.message || 'Unable to upload document.');
     } finally {
       setUploading(false);
       e.target.value = '';
+    }
+  };
+
+  const handleDownload = async (doc) => {
+    setActionError('');
+    setDownloadingId(doc.id);
+    try {
+      const response = await fetch(
+        `${import.meta.env.VITE_API_URL || ''}/api/documents/${doc.id}/download`,
+        { headers: { Authorization: `Bearer ${localStorage.getItem('token')}` } }
+      );
+      if (!response.ok) {
+        const result = await response.json().catch(() => ({}));
+        throw new Error(result.error || result.message || `Unable to download document (${response.status})`);
+      }
+
+      const url = window.URL.createObjectURL(await response.blob());
+      const link = document.createElement('a');
+      link.href = url;
+      link.download = doc.download_name || doc.name || 'document';
+      document.body.appendChild(link);
+      link.click();
+      link.remove();
+      window.setTimeout(() => window.URL.revokeObjectURL(url), 1000);
+    } catch (err) {
+      console.error(err);
+      setActionError(err.message || 'Unable to download document.');
+    } finally {
+      setDownloadingId(null);
     }
   };
 
@@ -495,22 +547,37 @@ const DocumentsTab = ({ projectId }) => {
           <h3 style={{ fontSize: 18, fontWeight: 700, color: '#111827', marginBottom: 2 }}>Documents</h3>
           <p style={{ fontSize: 13, color: '#6b7280' }}>Contracts, blueprints, permits, and reports</p>
         </div>
-        <button
-          onClick={() => fileInputRef.current?.click()}
-          disabled={uploading}
-          style={{
-            display: 'flex', alignItems: 'center', gap: 8,
-            background: C.primary, color: '#fff',
-            padding: '10px 20px', borderRadius: 12,
-            fontSize: 13, fontWeight: 700, border: 'none', cursor: 'pointer',
-            opacity: uploading ? 0.7 : 1,
-          }}
-        >
-          <Upload size={15} />
-          {uploading ? 'Uploading…' : 'Upload Document'}
-        </button>
+        <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
+          <select
+            aria-label="Document category"
+            value={uploadCategory}
+            onChange={e => setUploadCategory(e.target.value)}
+            disabled={uploading}
+            style={{
+              padding: '10px 12px', borderRadius: 10, border: `1px solid ${C.lighter}`,
+              color: C.dark, background: '#fff', fontSize: 12, cursor: 'pointer',
+            }}
+          >
+            {UPLOAD_CATEGORIES.map(category => <option key={category} value={category}>{category}</option>)}
+          </select>
+          <button
+            onClick={() => fileInputRef.current?.click()}
+            disabled={uploading}
+            style={{
+              display: 'flex', alignItems: 'center', gap: 8,
+              background: C.primary, color: '#fff',
+              padding: '10px 20px', borderRadius: 12,
+              fontSize: 13, fontWeight: 700, border: 'none', cursor: 'pointer',
+              opacity: uploading ? 0.7 : 1,
+            }}
+          >
+            <Upload size={15} />
+            {uploading ? 'Uploading…' : 'Upload Document'}
+          </button>
+        </div>
         <input ref={fileInputRef} type="file" style={{ display: 'none' }} onChange={handleUpload} />
       </div>
+      {actionError && <p role="alert" style={{ color: '#b91c1c', fontSize: 13, margin: '-8px 0 16px' }}>{actionError}</p>}
 
       {/* Search */}
       <div style={{ position: 'relative', marginBottom: 16 }}>
@@ -553,6 +620,8 @@ const DocumentsTab = ({ projectId }) => {
       {/* Content */}
       {loading ? (
         <p style={{ color: '#9ca3af', fontSize: 14, textAlign: 'center', padding: 40 }}>Loading documents…</p>
+      ) : loadError ? (
+        <p role="alert" style={{ color: '#b91c1c', fontSize: 14, textAlign: 'center', padding: 40 }}>{loadError}</p>
       ) : visible.length === 0 ? (
         <div style={{
           padding: 56, background: '#fff', borderRadius: 24,
@@ -597,10 +666,17 @@ const DocumentsTab = ({ projectId }) => {
                     <Icon size={18} color={color} />
                   </div>
                   <button
-                    style={{ background: 'none', border: 'none', cursor: 'pointer', padding: 4, borderRadius: 6 }}
-                    onClick={e => e.stopPropagation()}
+                    type="button"
+                    aria-label={`Download ${doc.name}`}
+                    title={downloadingId === doc.id ? 'Downloading…' : 'Download document'}
+                    disabled={downloadingId === doc.id}
+                    style={{ background: 'none', border: 'none', cursor: downloadingId === doc.id ? 'wait' : 'pointer', padding: 4, borderRadius: 6 }}
+                    onClick={e => {
+                      e.stopPropagation();
+                      handleDownload(doc);
+                    }}
                   >
-                    <MoreHorizontal size={16} color="#9ca3af" />
+                    <Download size={16} color="#9ca3af" />
                   </button>
                 </div>
 

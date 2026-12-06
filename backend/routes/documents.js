@@ -10,6 +10,7 @@ const fs = require('fs');
 // soit un pool `undefined` à l'exécution.
 const authenticateToken = require('../middleware/authMiddleware');
 const pool = require('../db');
+const { getProjectVisibility, projectVisibilityClause } = require('../utils/projectVisibility');
 
 const router = express.Router();
 
@@ -39,10 +40,60 @@ router.get('/project/:projectId', authenticateToken, async (req, res) => {
        ORDER BY d.created_at DESC`,
       [projectId]
     );
-    res.json(result.rows);
+    res.json(result.rows.map(({ file_path, ...document }) => ({
+      ...document,
+      download_name: `${document.name}${path.extname(file_path)}`,
+    })));
   } catch (err) {
     console.error(err);
     res.status(500).json({ error: 'Failed to fetch documents' });
+  }
+});
+
+// GET /api/documents/:id/download
+router.get('/:id/download', authenticateToken, async (req, res) => {
+  const documentId = Number(req.params.id);
+  if (!Number.isInteger(documentId) || documentId < 1) {
+    return res.status(400).json({ error: 'Invalid document ID' });
+  }
+
+  try {
+    const { seesAll, userId } = await getProjectVisibility(req.user.id);
+    const { rows } = await pool.query(
+      `SELECT d.name, d.file_path
+       FROM documents d
+       JOIN projects p ON p.id = d.project_id
+       WHERE d.id = $1 AND ${projectVisibilityClause(2, 3)}`,
+      [documentId, seesAll, userId]
+    );
+    if (rows.length === 0) return res.status(404).json({ error: 'Document not found' });
+
+    const document = rows[0];
+    const uploadDir = path.resolve(__dirname, '../uploads/documents');
+    const filePath = path.resolve(document.file_path);
+    const relativePath = path.relative(uploadDir, filePath);
+    if (
+      !relativePath
+      || relativePath === '..'
+      || relativePath.startsWith(`..${path.sep}`)
+      || path.isAbsolute(relativePath)
+    ) {
+      return res.status(404).json({ error: 'Document file not found' });
+    }
+
+    const extension = path.extname(filePath);
+    const downloadName = path.basename(`${document.name}${extension}`);
+    res.download(filePath, downloadName, (err) => {
+      if (err) {
+        console.error('Failed to download document:', err);
+        if (!res.headersSent) {
+          res.status(err.code === 'ENOENT' ? 404 : 500).json({ error: 'Failed to download document' });
+        }
+      }
+    });
+  } catch (err) {
+    console.error(err);
+    res.status(500).json({ error: 'Failed to download document' });
   }
 });
 
@@ -52,17 +103,29 @@ router.post('/upload', authenticateToken, upload.single('file'), async (req, res
   const file = req.file;
   if (!file) return res.status(400).json({ error: 'No file uploaded' });
 
+  const projectId = Number(project_id);
+  const documentName = typeof name === 'string' ? name.trim() : '';
+  const allowedCategories = ['Contract', 'Blueprint', 'Permit', 'Report', 'Other'];
+
+  if (!Number.isInteger(projectId) || projectId < 1 || !documentName || !allowedCategories.includes(category)) {
+    fs.unlink(file.path, (err) => {
+      if (err) console.error('Failed to remove invalid document upload:', err);
+    });
+    return res.status(400).json({ error: 'A valid project, document name, and category are required' });
+  }
+
   try {
     const result = await pool.query(
       `INSERT INTO documents (project_id, name, category, file_path, file_size, uploaded_by)
        VALUES ($1, $2, $3, $4, $5, $6) RETURNING *`,
-      [project_id, name, category, file.path, file.size, req.user.id]
+      [projectId, documentName, category, file.path, file.size, req.user.id]
     );
     res.status(201).json(result.rows[0]);
   } catch (err) {
     console.error(err);
-    // Cleanup uploaded file on error
-    fs.unlink(file.path, () => {});
+    fs.unlink(file.path, (unlinkErr) => {
+      if (unlinkErr) console.error('Failed to remove document after metadata save failed:', unlinkErr);
+    });
     res.status(500).json({ error: 'Failed to save document metadata' });
   }
 });

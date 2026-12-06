@@ -1,12 +1,12 @@
 import React, { useState } from 'react';
-import { Shield, Building2, X, User, Mail, Phone, Briefcase } from 'lucide-react';
+import { Shield, Building2, X, User, Mail, Phone, Briefcase, ShieldCheck } from 'lucide-react';
 
 // Utilisation de "export default" pour correspondre à votre import sans accolades
 export default function NewUser({ open, onOpenChange, onSubmit }) {
   const initialForm = {
     name: '',
     email: '',
-    role: 'engineer',
+    role: 'ingenieur',
     phone: '',
     company: ''
   };
@@ -20,9 +20,10 @@ export default function NewUser({ open, onOpenChange, onSubmit }) {
     setFormData({ ...formData, phone: formatted });
   };
 
-  const handleSubmit = (e) => {
+  const handleSubmit = async (e) => {
     e.preventDefault();
-    onSubmit(formData);
+    const created = await onSubmit(formData);
+    if (created === false) return;
     setFormData(initialForm);
     onOpenChange(false);
   };
@@ -85,31 +86,43 @@ export default function NewUser({ open, onOpenChange, onSubmit }) {
             <div className="grid grid-cols-2 gap-3">
               <button
                 type="button"
-                onClick={() => setFormData({...formData, role: 'engineer'})}
+                onClick={() => setFormData({...formData, role: 'ingenieur'})}
                 className={`flex flex-col items-center justify-center p-3 rounded-xl border-2 transition-all ${
-                  formData.role === 'engineer' 
+                  formData.role === 'ingenieur' 
                   ? 'border-blue-600 bg-blue-50 text-blue-600' 
                   : 'border-gray-100 bg-white text-gray-400'
                 }`}
               >
                 <Shield size={20} />
-                <span className="text-xs font-bold mt-1">Engineer</span>
+                <span className="text-xs font-bold mt-1">Ingénieur</span>
               </button>
               <button
                 type="button"
-                onClick={() => setFormData({...formData, role: 'customer'})}
+                onClick={() => setFormData({...formData, role: 'chef_projet'})}
                 className={`flex flex-col items-center justify-center p-3 rounded-xl border-2 transition-all ${
-                  formData.role === 'customer' 
+                  formData.role === 'chef_projet' 
                   ? 'border-emerald-600 bg-emerald-50 text-emerald-600' 
                   : 'border-gray-100 bg-white text-gray-400'
                 }`}
               >
                 <Building2 size={20} />
-                <span className="text-xs font-bold mt-1">Customer</span>
+                <span className="text-xs font-bold mt-1">Chef de projet</span>
+              </button>
+              <button
+                type="button"
+                onClick={() => setFormData({...formData, role: 'sous_admin'})}
+                className={`flex flex-col items-center justify-center p-3 rounded-xl border-2 transition-all ${
+                  formData.role === 'sous_admin'
+                  ? 'border-violet-600 bg-violet-50 text-violet-600'
+                  : 'border-gray-100 bg-white text-gray-400'
+                }`}
+              >
+                <ShieldCheck size={20} />
+                <span className="text-xs font-bold mt-1">Sous-admin</span>
               </button>
             </div>
             <p className="text-[10px] text-gray-400 leading-tight mt-2">
-              Les ingénieurs ont un accès complet. Les clients voient uniquement les rapports.
+              Sélectionnez le rôle attribué au nouvel utilisateur.
             </p>
           </div>
 

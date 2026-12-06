@@ -44,7 +44,7 @@ const router = express.Router();
 const norm = (r) => String(r || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
 const isAdmin = (r) => norm(r).includes('admin');
 const adminOnly = (req, res, next) => (isAdmin(req.user?.role) ? next() : res.status(403).json({ message: 'Réservé aux administrateurs' }));
-const VALID_ROLES = ['admin', 'chef_projet', 'ingenieur']; // 'customer' retiré, remplacé par chef_projet
+const VALID_ROLES = ['admin', 'sous_admin', 'chef_projet', 'ingenieur']; // 'customer' retiré, remplacé par chef_projet
 
 // ── e-mail d'invitation (best effort : si SMTP n'est pas configuré,
 //    on renvoie quand même le mot de passe temporaire dans la réponse

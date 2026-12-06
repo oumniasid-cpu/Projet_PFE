@@ -21,6 +21,7 @@ const roleBucket = (role) => {
   const r = String(role || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
   if (r.includes('ingenieur') || r.includes('engineer')) return 'engineer';
   if (r.includes('chef') || r.includes('manager')) return 'chef_projet';
+  if (r.includes('sous') && r.includes('admin')) return 'sous_admin';
   if (r.includes('admin')) return 'admin';
   return 'other';
 };
@@ -74,8 +75,10 @@ export default function UserManagement() {
           ? `Invitation envoyée par e-mail à ${user.name}.`
           : `Utilisateur créé. SMTP non configuré : transmettez ce mot de passe temporaire manuellement à ${user.email} :\n${tempPassword}`
       );
+      return true;
     } catch (e) {
       setActionError(e.message || "Échec de la création de l'utilisateur.");
+      return false;
     }
   };
 
@@ -140,10 +143,11 @@ export default function UserManagement() {
           )}
 
           {/* Stats Cards */}
-          <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
+          <div className="grid grid-cols-1 md:grid-cols-4 gap-6">
             <StatCard title="Total Utilisateurs" value={users.length} icon={<Users />} color="text-blue-600" bg="bg-blue-50" />
             <StatCard title="Ingénieurs" value={users.filter((u) => roleBucket(u.role) === 'engineer').length} icon={<Shield />} color="text-indigo-600" bg="bg-indigo-50" />
             <StatCard title="Chefs de projet" value={users.filter((u) => roleBucket(u.role) === 'chef_projet').length} icon={<Building2 />} color="text-emerald-600" bg="bg-emerald-50" />
+            <StatCard title="Sous-admins" value={users.filter((u) => roleBucket(u.role) === 'sous_admin').length} icon={<Shield />} color="text-violet-600" bg="bg-violet-50" />
           </div>
 
           {/* Filters & Search */}
@@ -159,7 +163,7 @@ export default function UserManagement() {
               />
             </div>
             <div className="flex gap-2 p-1 bg-gray-100 rounded-xl">
-              {['all', 'engineer', 'chef_projet'].map((role) => (
+              {['all', 'engineer', 'chef_projet', 'sous_admin'].map((role) => (
                 <button
                   key={role}
                   onClick={() => setRoleFilter(role)}
@@ -167,7 +171,7 @@ export default function UserManagement() {
                     roleFilter === role ? 'bg-white text-blue-600 shadow-sm' : 'text-gray-500 hover:text-gray-700'
                   }`}
                 >
-                  {role === 'all' ? 'Tous' : role === 'engineer' ? 'Ingénieurs' : 'Chef de projet'}
+                  {role === 'all' ? 'Tous' : role === 'engineer' ? 'Ingénieurs' : role === 'chef_projet' ? 'Chef de projet' : 'Sous-admin'}
                 </button>
               ))}
             </div>
@@ -210,7 +214,7 @@ export default function UserManagement() {
                           </td>
                           <td className="px-6 py-4">
                             <span className={`inline-flex items-center gap-1.5 px-3 py-1 rounded-lg text-xs font-bold ${
-                              bucket === 'engineer' ? 'bg-indigo-50 text-indigo-600' : bucket === 'chef_projet' ? 'bg-emerald-50 text-emerald-600' : 'bg-gray-100 text-gray-600'
+                              bucket === 'engineer' ? 'bg-indigo-50 text-indigo-600' : bucket === 'chef_projet' ? 'bg-emerald-50 text-emerald-600' : bucket === 'sous_admin' ? 'bg-violet-50 text-violet-600' : 'bg-gray-100 text-gray-600'
                             }`}>
                               {bucket === 'engineer' ? <Shield size={12} /> : <Building2 size={12} />}
                               {String(user.role || '').toUpperCase()}
