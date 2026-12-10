@@ -5,7 +5,8 @@ import {
   ArrowLeft, Calendar, Users, Clock,
   Layers, Wallet, FileText, AlertTriangle,
   Plus, ChevronRight, BarChart2, Target, TrendingDown, CalendarDays,
-  Upload, Download, Search, FileCheck, Map, ClipboardList, ListTodo, Image as ImageIcon
+  Upload, Download, Search, FileCheck, Map, ClipboardList, ListTodo, Image as ImageIcon,
+  UserPlus, Save
 } from 'lucide-react';
 import GanttChart from '../components/GanttChart';
 import Sidebar from '../components/SideBar';
@@ -80,6 +81,151 @@ const getUserRole = () => {
 const isEngineerRole = (role) => {
   const r = normalizeRole(role);
   return r.includes('ingenieur') || r.includes('engineer');
+};
+
+const getStoredUser = () => {
+  try {
+    return JSON.parse(localStorage.getItem('user') || '{}');
+  } catch {
+    return {};
+  }
+};
+
+const ProjectMembersPanel = ({ projectId, authToken }) => {
+  const [users, setUsers] = useState([]);
+  const [selectedIds, setSelectedIds] = useState([]);
+  const [loadingMembers, setLoadingMembers] = useState(true);
+  const [savingMembers, setSavingMembers] = useState(false);
+  const [loadError, setLoadError] = useState('');
+  const [saveError, setSaveError] = useState('');
+  const [saved, setSaved] = useState(false);
+
+  useEffect(() => {
+    let cancelled = false;
+    const loadMembers = async () => {
+      try {
+        const response = await fetch(`${import.meta.env.VITE_API_URL}/api/projects/${projectId}/members`, {
+          headers: { Authorization: `Bearer ${authToken}` },
+        });
+        const result = await response.json().catch(() => ({}));
+        if (!response.ok) throw new Error(result.message || `Unable to load users (${response.status})`);
+        if (cancelled) return;
+        setUsers(result.users);
+        setSelectedIds(result.memberIds.map(String));
+      } catch (error) {
+        console.error(error);
+        if (!cancelled) setLoadError(error.message || 'Unable to load users.');
+      } finally {
+        if (!cancelled) setLoadingMembers(false);
+      }
+    };
+    loadMembers();
+    return () => { cancelled = true; };
+  }, [projectId, authToken]);
+
+  const toggleUser = (userId) => {
+    setSaved(false);
+    setSelectedIds((current) => current.includes(String(userId))
+      ? current.filter((id) => id !== String(userId))
+      : [...current, String(userId)]);
+  };
+
+  const saveMembers = async () => {
+    setSavingMembers(true);
+    setSaveError('');
+    setSaved(false);
+    try {
+      const response = await fetch(`${import.meta.env.VITE_API_URL}/api/projects/${projectId}/members`, {
+        method: 'PUT',
+        headers: {
+          Authorization: `Bearer ${authToken}`,
+          'Content-Type': 'application/json',
+        },
+        body: JSON.stringify({ userIds: selectedIds.map(Number) }),
+      });
+      const result = await response.json().catch(() => ({}));
+      if (!response.ok) throw new Error(result.message || `Unable to save users (${response.status})`);
+      setSelectedIds(result.memberIds.map(String));
+      setSaved(true);
+    } catch (error) {
+      console.error(error);
+      setSaveError(error.message || 'Unable to save users.');
+    } finally {
+      setSavingMembers(false);
+    }
+  };
+
+  return (
+    <section style={{
+      background: '#fff', borderRadius: 20, border: `1px solid ${C.lighter}`,
+      padding: 22, marginBottom: 24,
+    }}>
+      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 16, marginBottom: 6 }}>
+        <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
+          <UserPlus size={19} color={C.primary} />
+          <h2 style={{ fontSize: 16, fontWeight: 700, color: C.dark }}>Users affected to this project</h2>
+        </div>
+        <button
+          type="button"
+          onClick={saveMembers}
+          disabled={loadingMembers || savingMembers || Boolean(loadError)}
+          style={{
+            display: 'flex', alignItems: 'center', gap: 8, padding: '9px 16px',
+            border: 'none', borderRadius: 10, background: C.primary, color: '#fff',
+            fontSize: 13, fontWeight: 700, cursor: 'pointer',
+            opacity: loadingMembers || savingMembers || loadError ? 0.6 : 1,
+          }}
+        >
+          <Save size={15} />
+          {savingMembers ? 'Saving…' : 'Save users'}
+        </button>
+      </div>
+      <p style={{ fontSize: 13, color: '#6b7280', marginBottom: 16 }}>
+        Select one or more project managers, engineers, or sub-admins. Selected users will see this project in their account.
+      </p>
+
+      {loadingMembers ? (
+        <p style={{ color: C.mid, fontSize: 13 }}>Loading users…</p>
+      ) : loadError ? (
+        <p role="alert" style={{ color: '#b91c1c', fontSize: 13 }}>{loadError}</p>
+      ) : users.length === 0 ? (
+        <p style={{ color: '#6b7280', fontSize: 13 }}>No eligible users are available.</p>
+      ) : (
+        <div style={{
+          maxHeight: 240, overflowY: 'auto', border: `1px solid ${C.lighter}`,
+          borderRadius: 12, padding: '4px 14px',
+        }}>
+          {users.map((user) => (
+            <label
+              key={user.id}
+              style={{
+                display: 'flex', alignItems: 'center', gap: 12, padding: '10px 0',
+                borderBottom: `1px solid ${C.pale}`, cursor: 'pointer',
+              }}
+            >
+              <input
+                type="checkbox"
+                checked={selectedIds.includes(String(user.id))}
+                onChange={() => toggleUser(user.id)}
+              />
+              <span style={{ flex: 1, minWidth: 0 }}>
+                <span style={{ display: 'block', fontSize: 13, fontWeight: 600, color: '#111827' }}>
+                  {user.name}
+                </span>
+                <span style={{ display: 'block', fontSize: 12, color: '#6b7280' }}>
+                  {user.email} · {user.role === 'chef_projet' ? 'Chef de projet' : user.role === 'ingenieur' ? 'Ingénieur' : 'Sous-admin'}
+                </span>
+              </span>
+            </label>
+          ))}
+        </div>
+      )}
+      {saveError && !loadingMembers && (
+        <p role="alert" style={{ color: '#b91c1c', fontSize: 13, marginTop: 10 }}>{saveError}</p>
+      )}
+      {saved && <p role="status" style={{ color: '#15803d', fontSize: 13, marginTop: 10 }}>Project users updated.</p>}
+    </section>
+  );
 };
 
 
@@ -783,6 +929,10 @@ export default function ProjectDetails({ projectId, onBack }) {
 
   const authToken = localStorage.getItem('token');
   const isEngineer = isEngineerRole(getUserRole());
+  const storedUser = getStoredUser();
+  const currentRole = normalizeRole(storedUser.role || getUserRole());
+  const canManageMembers = ['admin', 'sous_admin'].includes(currentRole)
+    || String(storedUser.id) === String(project?.owner_id);
   const navigate = useNavigate();
 
   useEffect(() => {
@@ -1021,6 +1171,10 @@ const tabs = allTabs.filter(t => !(isEngineer && t.hiddenForEngineer));
           </div>
           )}
         </div>
+
+        {canManageMembers && (
+          <ProjectMembersPanel projectId={projectId} authToken={authToken} />
+        )}
 
         {/* Tabs */}
         <div style={{

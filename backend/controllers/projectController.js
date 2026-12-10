@@ -120,6 +120,117 @@ exports.getProjectById = async (req, res) => {
   }
 };
 
+const PROJECT_MEMBER_ROLES = ['chef_projet', 'ingenieur', 'sous_admin'];
+
+async function getProjectMemberManager(projectId, userId, client = pool) {
+  const { rows } = await client.query(
+    `SELECT p.owner_id, u.role AS requester_role
+     FROM projects p
+     JOIN users u ON u.id = $2
+     WHERE p.id = $1`,
+    [projectId, userId]
+  );
+  return rows[0] || null;
+}
+
+function canManageProjectMembers(project, userId) {
+  if (!project) return false;
+  const role = String(project.requester_role || '').toLowerCase();
+  return ['admin', 'sous_admin'].includes(role) || String(project.owner_id) === String(userId);
+}
+
+exports.getProjectMembers = async (req, res) => {
+  try {
+    const project = await getProjectMemberManager(req.params.id, req.user.id);
+    if (!project) return res.status(404).json({ message: 'Projet non trouvé.' });
+    if (!canManageProjectMembers(project, req.user.id)) {
+      return res.status(403).json({ message: 'Seul le responsable du projet ou un administrateur peut gérer ses membres.' });
+    }
+
+    const { rows } = await pool.query(
+      `SELECT u.id, u.name, u.email, u.role,
+              (pm.user_id IS NOT NULL) AS is_member
+       FROM users u
+       LEFT JOIN project_members pm
+         ON pm.user_id = u.id AND pm.project_id = $1
+       WHERE u.role = ANY($2::text[])
+       ORDER BY u.name, u.email`,
+      [req.params.id, PROJECT_MEMBER_ROLES]
+    );
+    res.json({
+      users: rows,
+      memberIds: rows.filter((user) => user.is_member).map((user) => user.id),
+    });
+  } catch (err) {
+    console.error('Error fetching project members:', err);
+    res.status(500).json({ message: 'Erreur lors du chargement des membres du projet.' });
+  }
+};
+
+exports.updateProjectMembers = async (req, res) => {
+  const { userIds } = req.body || {};
+  if (!Array.isArray(userIds) || userIds.some((id) => !Number.isSafeInteger(id) || id < 1)) {
+    return res.status(400).json({ message: 'userIds doit être une liste d’identifiants valides.' });
+  }
+
+  const memberIds = [...new Set(userIds)];
+  let client;
+  let transactionStarted = false;
+  try {
+    client = await pool.connect();
+    await client.query('BEGIN');
+    transactionStarted = true;
+    const project = await getProjectMemberManager(req.params.id, req.user.id, client);
+    if (!project) {
+      await client.query('ROLLBACK');
+      transactionStarted = false;
+      return res.status(404).json({ message: 'Projet non trouvé.' });
+    }
+    if (!canManageProjectMembers(project, req.user.id)) {
+      await client.query('ROLLBACK');
+      transactionStarted = false;
+      return res.status(403).json({ message: 'Seul le responsable du projet ou un administrateur peut gérer ses membres.' });
+    }
+
+    if (memberIds.length > 0) {
+      const { rows: eligibleUsers } = await client.query(
+        'SELECT id FROM users WHERE id = ANY($1::int[]) AND role = ANY($2::text[])',
+        [memberIds, PROJECT_MEMBER_ROLES]
+      );
+      if (eligibleUsers.length !== memberIds.length) {
+        await client.query('ROLLBACK');
+        transactionStarted = false;
+        return res.status(400).json({ message: 'La sélection contient un utilisateur inexistant ou dont le rôle ne peut pas être affecté à un projet.' });
+      }
+    }
+
+    await client.query('DELETE FROM project_members WHERE project_id = $1', [req.params.id]);
+    if (memberIds.length > 0) {
+      await client.query(
+        `INSERT INTO project_members (project_id, user_id)
+         SELECT $1, selected.user_id
+         FROM unnest($2::int[]) AS selected(user_id)`,
+        [req.params.id, memberIds]
+      );
+    }
+    await client.query('COMMIT');
+    transactionStarted = false;
+    res.json({ memberIds });
+  } catch (err) {
+    if (client && transactionStarted) {
+      try {
+        await client.query('ROLLBACK');
+      } catch (rollbackError) {
+        console.error('Project member update rollback error:', rollbackError);
+      }
+    }
+    console.error('Error updating project members:', err);
+    res.status(500).json({ message: 'Erreur lors de la mise à jour des membres du projet.' });
+  } finally {
+    if (client) client.release();
+  }
+};
+
 // GET /api/projects/:id/analytics/task-status
 // Répartition réelle des tâches de CE projet par statut normalisé
 // (not_started / in_progress / done).

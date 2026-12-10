@@ -12,6 +12,8 @@ router.post('/import-mpp', upload.single('mppFile'), projectController.importMPP
 
 // Routes des projets
 router.get('/', authenticateToken, projectController.getAllProjects);
+router.get('/:id/members', authenticateToken, projectController.getProjectMembers);
+router.put('/:id/members', authenticateToken, projectController.updateProjectMembers);
 router.get('/:id', authenticateToken, projectController.getProjectById);
 
 // Route pour les statistiques de répartition des tâches (analytique)
