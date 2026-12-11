@@ -37,5 +37,7 @@ router.get('/:id/alerts', authenticateToken, projectController.getProjectAlerts)
 
 // Route pour créer un projet
 router.post('/', authenticateToken, projectController.createProject);
+// Route réservée aux administrateurs pour supprimer définitivement un projet
+router.delete('/:id', authenticateToken, projectController.deleteProject);
 
 module.exports = router;

@@ -1358,6 +1358,7 @@ const tabs = allTabs.filter(t =>
         <TaskModal
           open={taskModal.open}
           mode={taskModal.mode}
+          canEditCosts={taskModal.mode !== 'edit' || !isEngineer}
           projectId={projectId}
           task={taskModal.task}
           tasks={ganttTasks}

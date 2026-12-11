@@ -25,7 +25,7 @@ const emptyTask = {
 
 const toDateInput = (value) => value ? String(value).slice(0, 10) : '';
 
-export default function TaskModal({ open, mode = 'add', projectId, task, tasks = [], onClose, onSaved }) {
+export default function TaskModal({ open, mode = 'add', canEditCosts = true, projectId, task, tasks = [], onClose, onSaved }) {
   const [form, setForm] = useState(emptyTask);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState('');
@@ -65,10 +65,15 @@ export default function TaskModal({ open, mode = 'add', projectId, task, tasks =
       ...form,
       parent_task_id: form.parent_task_id || null,
       responsible_user_id: form.responsible_user_id || null,
-      planned_cost: form.planned_cost || 0,
-      actual_cost: form.actual_cost || 0,
       duration_days: form.duration_days || undefined,
     };
+    if (canEditCosts) {
+      payload.planned_cost = form.planned_cost || 0;
+      payload.actual_cost = form.actual_cost || 0;
+    } else {
+      delete payload.planned_cost;
+      delete payload.actual_cost;
+    }
 
     try {
       const url = mode === 'edit'
@@ -147,19 +152,23 @@ export default function TaskModal({ open, mode = 'add', projectId, task, tasks =
             </div>
           </div>
 
-          <div className="grid grid-cols-1 md:grid-cols-4 gap-4">
+          <div className={`grid grid-cols-1 ${canEditCosts ? 'md:grid-cols-4' : 'md:grid-cols-2'} gap-4`}>
             <div className="space-y-1">
               <label className={labelCls}>Avancement %</label>
               <input type="number" min="0" max="100" className={inputCls} value={form.progress_percent ?? 0} onChange={(e) => setValue('progress_percent', e.target.value)} />
             </div>
-            <div className="space-y-1">
-              <label className={labelCls}>Coût prévu</label>
-              <input type="number" min="0" className={inputCls} value={form.planned_cost || ''} onChange={(e) => setValue('planned_cost', e.target.value)} />
-            </div>
-            <div className="space-y-1">
-              <label className={labelCls}>Coût réel</label>
-              <input type="number" min="0" className={inputCls} value={form.actual_cost || ''} onChange={(e) => setValue('actual_cost', e.target.value)} />
-            </div>
+            {canEditCosts && (
+              <>
+                <div className="space-y-1">
+                  <label className={labelCls}>Coût prévu</label>
+                  <input type="number" min="0" className={inputCls} value={form.planned_cost || ''} onChange={(e) => setValue('planned_cost', e.target.value)} />
+                </div>
+                <div className="space-y-1">
+                  <label className={labelCls}>Coût réel</label>
+                  <input type="number" min="0" className={inputCls} value={form.actual_cost || ''} onChange={(e) => setValue('actual_cost', e.target.value)} />
+                </div>
+              </>
+            )}
             <div className="space-y-1">
               <label className={labelCls}>Couleur</label>
               <input type="color" className={`${inputCls} h-10 p-1`} value={form.color || '#378ADD'} onChange={(e) => setValue('color', e.target.value)} />

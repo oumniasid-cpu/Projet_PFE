@@ -138,6 +138,7 @@ const roleGuard = (allowedRoles) => async (req, res, next) => {
     if (!allowedRoles.has(role)) {
       return res.status(403).json({ success: false, error: `Accès non autorisé pour le rôle "${rows[0]?.role || 'inconnu'}".` });
     }
+    req.authenticatedRole = role;
     next();
   } catch (error) {
     next(error);
@@ -146,6 +147,17 @@ const roleGuard = (allowedRoles) => async (req, res, next) => {
 
 const canManageTasks = roleGuard(MANAGE_TASK_ROLES);
 const canDeleteTasks = roleGuard(DELETE_TASK_ROLES);
+const preventEngineerCostUpdates = (req, res, next) => {
+  const role = normalizeRole(req.authenticatedRole);
+  const isEngineer = role.includes('ingenieur') || role.includes('engineer');
+  const changesCost = ['planned_cost', 'actual_cost'].some((field) =>
+    Object.prototype.hasOwnProperty.call(req.body || {}, field)
+  );
+  if (isEngineer && changesCost) {
+    return res.status(403).json({ success: false, error: 'Les ingénieurs ne sont pas autorisés à modifier les coûts des tâches.' });
+  }
+  next();
+};
 
 // tasks.status accepte 2 conventions en parallèle côté base (contrainte CHECK) :
 // todo/in-progress/completed (ancien import) ET not_started/in_progress/done/delayed.
@@ -361,7 +373,7 @@ router.post('/projects/:project_id/tasks', authenticateToken, canManageTasks, up
 });
 
 // ─── UPDATE task ──────────────────────────────────────────
-router.patch('/tasks/:task_id', authenticateToken, canManageTasks, uploadTaskImages, async (req, res, next) => {
+router.patch('/tasks/:task_id', authenticateToken, canManageTasks, uploadTaskImages, preventEngineerCostUpdates, async (req, res, next) => {
   const allowed = [
     'progress_percent', 'planned_cost', 'actual_cost', 'actual_start', 'actual_end', 'status', 'notes',
     'planned_start', 'planned_end', 'duration_days', 'responsible_user_id', 'dependencies',

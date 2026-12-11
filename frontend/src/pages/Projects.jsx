@@ -1,7 +1,7 @@
 import {
   Briefcase, Calendar, MapPin, RefreshCw,
   Search, Clock, Plus, FileSpreadsheet,
-  FolderOpen, Building2, ChevronDown
+  FolderOpen, Building2, ChevronDown, Trash2
 } from 'lucide-react';
 import { useEffect, useState, useRef } from 'react';
 import SideBar from '../components/SideBar';
@@ -14,6 +14,45 @@ const Projects = () => {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState(null);
   const [selectedProjectId, setSelectedProjectId] = useState(null);
+  const [actionError, setActionError] = useState(null);
+  const [deletingProjectId, setDeletingProjectId] = useState(null);
+
+  const getUserRole = () => {
+    try {
+      const user = JSON.parse(localStorage.getItem('user'));
+      if (user?.role) return user.role;
+    } catch {}
+    try {
+      const token = localStorage.getItem('token');
+      return token ? JSON.parse(atob(token.split('.')[1]))?.role : '';
+    } catch {
+      return '';
+    }
+  };
+
+  const isAdmin = () => String(getUserRole() || '').toLowerCase().includes('admin');
+
+  const handleDeleteProject = async (project) => {
+    if (!window.confirm(`Supprimer définitivement le projet « ${project.name} » ? Cette action est irréversible.`)) return;
+
+    setActionError(null);
+    setDeletingProjectId(project.id);
+    try {
+      const token = localStorage.getItem('token');
+      const res = await fetch(`${import.meta.env.VITE_API_URL}/api/projects/${project.id}`, {
+        method: 'DELETE',
+        headers: { Authorization: `Bearer ${token}` },
+      });
+      const data = await res.json().catch(() => null);
+      if (!res.ok) throw new Error(data?.message || 'Erreur lors de la suppression du projet.');
+      setProjects((previous) => previous.filter((item) => item.id !== project.id));
+      if (selectedProjectId === project.id) setSelectedProjectId(null);
+    } catch (err) {
+      setActionError(err.message);
+    } finally {
+      setDeletingProjectId(null);
+    }
+  };
 
   // Modal states
   const [modalManual, setModalManual] = useState(false);
@@ -182,6 +221,13 @@ const Projects = () => {
             </div>
           </div>
 
+          {actionError && (
+            <div className="mb-4 rounded-lg border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-700 flex items-center justify-between">
+              <span>{actionError}</span>
+              <button onClick={() => setActionError(null)} className="font-bold" aria-label="Fermer">×</button>
+            </div>
+          )}
+
           {/* Table */}
           <div className="bg-white rounded-xl shadow-sm border border-gray-200 overflow-hidden">
             <div className="overflow-x-auto">
@@ -193,6 +239,7 @@ const Projects = () => {
                     <th className="px-6 py-4">Budget (Utilisé/Total)</th>
                     <th className="px-6 py-4">Status & Progrès</th>
                     <th className="px-6 py-4">Dates</th>
+                    {isAdmin() && <th className="px-6 py-4 text-right">Actions</th>}
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-gray-100">
@@ -258,11 +305,30 @@ const Projects = () => {
                             </div>
                           </div>
                         </td>
+                        {isAdmin() && (
+                          <td className="px-6 py-4 text-right">
+                            <button
+                              type="button"
+                              onClick={(event) => {
+                                event.stopPropagation();
+                                handleDeleteProject(p);
+                              }}
+                              disabled={deletingProjectId === p.id}
+                              className="inline-flex items-center justify-center w-9 h-9 rounded-lg text-red-600 hover:bg-red-50 disabled:opacity-50 disabled:cursor-not-allowed transition-colors"
+                              title="Supprimer le projet"
+                              aria-label={`Supprimer ${p.name}`}
+                            >
+                              {deletingProjectId === p.id
+                                ? <span className="animate-spin h-4 w-4 border-2 border-red-400 border-t-transparent rounded-full" />
+                                : <Trash2 className="w-4 h-4" />}
+                            </button>
+                          </td>
+                        )}
                       </tr>
                     ))
                   ) : (
                     <tr>
-                      <td colSpan="5" className="px-6 py-10 text-center text-gray-400 italic">
+                      <td colSpan={isAdmin() ? "6" : "5"} className="px-6 py-10 text-center text-gray-400 italic">
                         Aucun projet trouvé.
                       </td>
                     </tr>

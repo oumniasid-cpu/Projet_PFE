@@ -573,3 +573,46 @@ exports.createProject = async (req, res) => {
     res.status(500).json({ error: 'Erreur lors de la création du projet.' });
   }
 };
+
+// Supprimer définitivement un projet (administrateurs uniquement)
+exports.deleteProject = async (req, res) => {
+  const role = String(req.user?.role || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
+  if (!role.includes('admin')) {
+    return res.status(403).json({ message: 'Réservé aux administrateurs.' });
+  }
+
+  const projectId = Number(req.params.id);
+  if (!Number.isSafeInteger(projectId) || projectId < 1) {
+    return res.status(400).json({ message: 'Identifiant de projet invalide.' });
+  }
+
+  let client;
+  try {
+    client = await pool.connect();
+    await client.query('BEGIN');
+
+    const deleted = await client.query(
+      'DELETE FROM projects WHERE id = $1 RETURNING id, name',
+      [projectId]
+    );
+
+    if (deleted.rowCount === 0) {
+      await client.query('ROLLBACK');
+      return res.status(404).json({ message: 'Projet non trouvé.' });
+    }
+
+    await client.query('COMMIT');
+    return res.status(200).json({
+      message: 'Projet supprimé avec succès.',
+      project: deleted.rows[0],
+    });
+  } catch (err) {
+    if (client) {
+      try { await client.query('ROLLBACK'); } catch (_) {}
+    }
+    console.error('Error deleting project:', err);
+    return res.status(500).json({ message: 'Erreur lors de la suppression du projet.' });
+  } finally {
+    if (client) client.release();
+  }
+};
