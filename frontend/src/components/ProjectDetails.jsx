@@ -1071,11 +1071,15 @@ export default function ProjectDetails({ projectId, onBack }) {
   { id: 'budget', label: 'Budget tracking', icon: Wallet, hiddenForEngineer: true },
   { id: 'tasks', label: 'Tâches', icon: ListTodo },
   { id: 'gantt', label: 'Gantt planning', icon: Layers },
+  { id: 'assignment', label: 'Affectation', icon: UserPlus, manageOnly: true },
   { id: 'daily-reports', label: 'Daily reports', icon: FileText },
   { id: 'alerts', label: 'AI alerts', icon: AlertTriangle },
   { id: 'documents', label: 'Documents', icon: FileText },
 ];
-const tabs = allTabs.filter(t => !(isEngineer && t.hiddenForEngineer));
+const tabs = allTabs.filter(t =>
+  !(isEngineer && t.hiddenForEngineer) &&
+  (!t.manageOnly || canManageMembers)
+);
 
   return (
     <div style={{ display: 'flex', minHeight: '100vh', background: '#f3f4f6' }}>
@@ -1172,10 +1176,6 @@ const tabs = allTabs.filter(t => !(isEngineer && t.hiddenForEngineer));
           )}
         </div>
 
-        {canManageMembers && (
-          <ProjectMembersPanel projectId={projectId} authToken={authToken} />
-        )}
-
         {/* Tabs */}
         <div style={{
           display: 'flex', flexWrap: 'wrap', gap: 4,
@@ -1249,6 +1249,10 @@ const tabs = allTabs.filter(t => !(isEngineer && t.hiddenForEngineer));
                 />
               )}
             </div>
+          )}
+
+          {activeTab === 'assignment' && canManageMembers && (
+            <ProjectMembersPanel projectId={projectId} authToken={authToken} />
           )}
 
           {activeTab === 'daily-reports' && (
